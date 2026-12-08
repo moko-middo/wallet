@@ -14,6 +14,19 @@ const md = (iso: string) => {
 }
 const localDay = (iso: string) => new Date(iso).toLocaleDateString('sv-SE')
 
+/** 先頭の絵文字（「✏️ 」など）を外す */
+const noEmoji = (label: string) => label.replace(/^\S+\s/, '')
+
+/** 「スピーチを完成 ×2・カードが育った ×1」のように、記録の種類ごとの数（絵文字は外す） */
+function countLabels(xs: Earning[]) {
+  const counts = new Map<string, number>()
+  for (const x of xs) {
+    const label = noEmoji(x.label)
+    counts.set(label, (counts.get(label) ?? 0) + 1)
+  }
+  return [...counts.entries()].map(([l, n]) => (n > 1 ? `${l} ×${n}` : l)).join('・')
+}
+
 /** 履歴に最初に出す件数（「もっと見る」で全部） */
 const HISTORY = 10
 
@@ -56,16 +69,22 @@ export default function App() {
   const history = useMemo(
     () =>
       [
-        ...earned.flatMap(({ source, list }) =>
-          list.map((x) => ({
-            key: `${source.app}:${x.id}`,
-            at: x.at,
-            label: `${source.icon} ${source.name}`,
-            sub: x.label,
-            detail: x.detail,
-            amount: x.amount,
-          })),
-        ),
+        // 同じアプリの同じ日のかせぎは 1 行にまとめる
+        ...earned.flatMap(({ source, list }) => {
+          const days = new Map<string, Earning[]>()
+          for (const x of list) days.set(localDay(x.at), [...(days.get(localDay(x.at)) ?? []), x])
+          return [...days.entries()].map(([day, xs]) => {
+            const one = xs.length === 1
+            return {
+              key: `${source.app}:${day}`,
+              at: xs.map((x) => x.at).sort().at(-1)!,
+              label: `${source.icon} ${source.name}`,
+              sub: one ? noEmoji(xs[0].label) : countLabels(xs),
+              detail: one ? xs[0].detail : [],
+              amount: xs.reduce((t, x) => t + x.amount, 0),
+            }
+          })
+        }),
         ...entries.map((e) => ({
           key: e.id, at: e.at, label: e.reward ? `🎁 ${e.label}` : e.label, sub: '', detail: [], amount: e.amount,
         })),
@@ -287,7 +306,7 @@ export default function App() {
               </div>
               {(h.sub || h.detail.length > 0) && (
                 <p className="muted small">
-                  {[h.sub.replace(/^\S+\s/, ''), ...h.detail.map((l) => `${l.label} +${l.amount}`)].filter(Boolean).join('・')}
+                  {[h.sub, ...h.detail.map((l) => `${l.label} +${l.amount}`)].filter(Boolean).join('・')}
                 </p>
               )}
             </li>
