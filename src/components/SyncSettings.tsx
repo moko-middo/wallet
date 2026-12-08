@@ -50,8 +50,10 @@ export function SyncSettings() {
           className="sync-form"
           onSubmit={async (e) => {
             e.preventDefault()
-            if (!token.trim()) return
-            saveConfig({ token: token.trim() })
+            const t = token.trim()
+            if (!t) return
+            if (!t.startsWith('github_pat_') && !confirm('github_pat_ で始まっていません。トークンではない文字かもしれません。このままつなぎますか？')) return
+            saveConfig({ token: t })
             setToken('')
             await run()
           }}
@@ -68,6 +70,11 @@ export function SyncSettings() {
             つなぐ
           </button>
         </form>
+        {token.trim() && (
+          <p className="muted small">
+            貼りつけた文字：{token.trim().slice(0, 15)}…（{token.trim().length}文字）
+          </p>
+        )}
         <p className="muted small">トークンはこのブラウザの中だけに保存され、同期のファイルには入りません。</p>
       </div>
     )
