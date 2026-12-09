@@ -30,8 +30,17 @@ function countLabels(xs: Earning[]) {
 /** 履歴に最初に出す件数（「もっと見る」で全部） */
 const HISTORY = 10
 
+type Tab = 'home' | 'rewards' | 'history' | 'settings'
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'home', label: 'お財布' },
+  { id: 'rewards', label: 'ごほうび' },
+  { id: 'history', label: '履歴' },
+  { id: 'settings', label: '設定' },
+]
+
 export default function App() {
   const sync = useSyncConfig()
+  const [tab, setTab] = useState<Tab>('home')
   const [entries, setEntries] = useStored<Entry[]>(ENTRIES, [])
   const [rewards, setRewards] = useStored<Reward[]>(REWARDS, [])
   const [progos, setProgos] = useStored<Progos>(PROGOS, { last: 'B1', best: 'B1', pending: false })
@@ -118,207 +127,230 @@ export default function App() {
   return (
     <div className="app">
       <Header />
-      {sync.error && <p className="sync-warning">⚠️ {sync.error}（下の「GitHub とつなぐ」で確認）</p>}
+      {sync.error && (
+        <button className="sync-warning" onClick={() => setTab('settings')}>
+          ⚠️ {sync.error}（設定タブで確認）
+        </button>
+      )}
+      <nav className="tabs">
+        {TABS.map((t) => (
+          <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </nav>
       <section className="rewards">
-        <div className="balance-card">
-          <span className="muted small">いまの残高</span>
-          <strong>💰 {yen(balance)}</strong>
-          <span className="muted small">
-            これまでにかせいだ {yen(earnedTotal + bonus)}・使った {yen(spent)}
-          </span>
-        </div>
-
-        <ul className="source-list">
-          {earned.map(({ source, list }) => (
-            <li key={source.app}>
-              <a href={source.url}>
-                {source.icon} {source.name}
-              </a>
-              <strong>{yen(list.reduce((t, x) => t + x.amount, 0))}</strong>
-            </li>
-          ))}
-          {bonus > 0 && (
-            <li>
-              <span>🎯 PROGOS のボーナス</span>
-              <strong>{yen(bonus)}</strong>
-            </li>
-          )}
-        </ul>
-
-        <div className="progos-card">
-          <div className="progos-head">
-            <strong>🎯 PROGOS を受ける</strong>
-            <span>{yen(PROGOS_PRICE)}</span>
-          </div>
-          {progos.pending ? (
-            <div className="progos-result">
-              <p>結果のレベルを入れて、ボーナスをもらいましょう（前回 {progos.last}）</p>
-              <div className="row">
-                <select value={result} onChange={(e) => setResult(e.target.value as Level)} aria-label="PROGOS の結果">
-                  {LEVELS.map((l) => (
-                    <option key={l} value={l}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  className="primary-btn"
-                  onClick={() => {
-                    const b = progosBonus(result, progos.last, progos.best)
-                    addEntry(b.label, b.amount)
-                    const best = LEVELS.indexOf(result) > LEVELS.indexOf(progos.best) ? result : progos.best
-                    setProgos(() => ({ last: result, best, pending: false }))
-                  }}
-                >
-                  ボーナスをもらう（+{yen(progosBonus(result, progos.last, progos.best).amount)}）
-                </button>
-              </div>
+        {tab === 'home' && (
+          <>
+            <div className="balance-card">
+              <span className="muted small">いまの残高</span>
+              <strong>💰 {yen(balance)}</strong>
+              <span className="muted small">
+                これまでにかせいだ {yen(earnedTotal + bonus)}・使った {yen(spent)}
+              </span>
             </div>
-          ) : (
-            <>
-              <div className="bar">
-                <div className="bar-fill" style={{ width: `${Math.min(100, (Math.max(balance, 0) / PROGOS_PRICE) * 100)}%` }} />
-              </div>
-              <p className="small">{left > 0 ? `あと ${yen(left)}` : '受けられます！'}</p>
-              <button
-                className="primary-btn"
-                disabled={left > 0}
-                onClick={() => {
-                  if (!confirm(`PROGOS を受けたことにして ${yen(PROGOS_PRICE)} 使いますか？`)) return
-                  addEntry('PROGOS を受けた', -PROGOS_PRICE)
-                  setProgos((p) => ({ ...p, pending: true }))
-                }}
-              >
-                PROGOS を受けた（−{yen(PROGOS_PRICE)}）
-              </button>
-            </>
-          )}
-          <details className="progos-rules">
-            <summary className="small">結果によるボーナス（前回 {progos.last}）</summary>
-            <ul className="small">
-              <li>初めて B2 以上：+20,000円</li>
-              <li>前回よりレベルアップ：+15,000円</li>
-              <li>前回と同じレベル：+12,000円</li>
-              <li>それ以外（受けただけで）：+11,000円</li>
-            </ul>
-          </details>
-        </div>
 
-        <h3 className="section-title">自分へのごほうび</h3>
-        {rewards.length === 0 && <p className="muted small">貯まったら使いたいごほうびを登録しておきましょう。</p>}
-        <ul className="reward-list">
-          {rewards.map((r) => {
-            const ready = balance >= r.price
-            return (
-              <li key={r.id} className={ready ? 'ready' : ''}>
-                <div className="reward-head">
-                  <strong>{r.name}</strong>
-                  <span>{yen(r.price)}</span>
-                </div>
-                <div className="bar">
-                  <div className="bar-fill" style={{ width: `${Math.min(100, (Math.max(balance, 0) / r.price) * 100)}%` }} />
-                </div>
-                <div className="reward-foot">
-                  {ready ? (
+            <ul className="source-list">
+              {earned.map(({ source, list }) => (
+                <li key={source.app}>
+                  <a href={source.url}>
+                    {source.icon} {source.name}
+                  </a>
+                  <strong>{yen(list.reduce((t, x) => t + x.amount, 0))}</strong>
+                </li>
+              ))}
+              {bonus > 0 && (
+                <li>
+                  <span>🎯 PROGOS のボーナス</span>
+                  <strong>{yen(bonus)}</strong>
+                </li>
+              )}
+            </ul>
+
+          </>
+        )}
+        {tab === 'rewards' && (
+          <>
+            <div className="progos-card">
+              <div className="progos-head">
+                <strong>🎯 PROGOS を受ける</strong>
+                <span>{yen(PROGOS_PRICE)}</span>
+              </div>
+              {progos.pending ? (
+                <div className="progos-result">
+                  <p>結果のレベルを入れて、ボーナスをもらいましょう（前回 {progos.last}）</p>
+                  <div className="row">
+                    <select value={result} onChange={(e) => setResult(e.target.value as Level)} aria-label="PROGOS の結果">
+                      {LEVELS.map((l) => (
+                        <option key={l} value={l}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
                     <button
-                      className="primary-btn get-btn"
+                      className="primary-btn"
                       onClick={() => {
-                        if (!confirm(`「${r.name}」を受け取って、${yen(r.price)} 使いますか？`)) return
-                        const id = addEntry(r.name, -r.price, {})
-                        // 受け取ったごほうびは「ほしいもの」から「手に入れたごほうび」へ
-                        setRewards((prev) => prev.filter((x) => x.id !== r.id))
-                        setGot({ id, name: r.name, price: r.price })
+                        const b = progosBonus(result, progos.last, progos.best)
+                        addEntry(b.label, b.amount)
+                        const best = LEVELS.indexOf(result) > LEVELS.indexOf(progos.best) ? result : progos.best
+                        setProgos(() => ({ last: result, best, pending: false }))
                       }}
                     >
-                      🎁 ごほうびを受け取る
+                      ボーナスをもらう（+{yen(progosBonus(result, progos.last, progos.best).amount)}）
                     </button>
-                  ) : (
-                    <span className="muted small">
-                      あと {yen(r.price - balance)}（{Math.floor((Math.max(balance, 0) / r.price) * 100)}%）
-                    </span>
-                  )}
-                  <button
-                    className="link-btn small delete-link"
-                    onClick={() =>
-                      confirm(`「${r.name}」をリストから消しますか？`) && setRewards((prev) => prev.filter((x) => x.id !== r.id))
-                    }
-                  >
-                    削除
-                  </button>
+                  </div>
                 </div>
-              </li>
-            )
-          })}
-        </ul>
-        <form
-          className="reward-form"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const p = Number(price.replace(/[^\d]/g, ''))
-            if (!name.trim() || !p) return
-            setRewards((prev) => [...prev, { id: crypto.randomUUID(), name: name.trim(), price: p }])
-            setName('')
-            setPrice('')
-          }}
-        >
-          <input placeholder="例：カフェでケーキ" value={name} onChange={(e) => setName(e.target.value)} aria-label="ごほうびの名前" />
-          <input placeholder="1000" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="金額" />
-          <span>円</span>
-          <button className="sub-btn" type="submit" disabled={!name.trim() || !Number(price.replace(/[^\d]/g, ''))}>
-            追加
-          </button>
-        </form>
+              ) : (
+                <>
+                  <div className="bar">
+                    <div className="bar-fill" style={{ width: `${Math.min(100, (Math.max(balance, 0) / PROGOS_PRICE) * 100)}%` }} />
+                  </div>
+                  <p className="small">{left > 0 ? `あと ${yen(left)}` : '受けられます！'}</p>
+                  <button
+                    className="primary-btn"
+                    disabled={left > 0}
+                    onClick={() => {
+                      if (!confirm(`PROGOS を受けたことにして ${yen(PROGOS_PRICE)} 使いますか？`)) return
+                      addEntry('PROGOS を受けた', -PROGOS_PRICE)
+                      setProgos((p) => ({ ...p, pending: true }))
+                    }}
+                  >
+                    PROGOS を受けた（−{yen(PROGOS_PRICE)}）
+                  </button>
+                </>
+              )}
+              <details className="progos-rules">
+                <summary className="small">結果によるボーナス（前回 {progos.last}）</summary>
+                <ul className="small">
+                  <li>初めて B2 以上：+20,000円</li>
+                  <li>前回よりレベルアップ：+15,000円</li>
+                  <li>前回と同じレベル：+12,000円</li>
+                  <li>それ以外（受けただけで）：+11,000円</li>
+                </ul>
+              </details>
+            </div>
 
-        {shelf.length > 0 && (
+            <h3 className="section-title">自分へのごほうび</h3>
+            {rewards.length === 0 && <p className="muted small">貯まったら使いたいごほうびを登録しておきましょう。</p>}
+            <ul className="reward-list">
+              {rewards.map((r) => {
+                const ready = balance >= r.price
+                return (
+                  <li key={r.id} className={ready ? 'ready' : ''}>
+                    <div className="reward-head">
+                      <strong>{r.name}</strong>
+                      <span>{yen(r.price)}</span>
+                    </div>
+                    <div className="bar">
+                      <div className="bar-fill" style={{ width: `${Math.min(100, (Math.max(balance, 0) / r.price) * 100)}%` }} />
+                    </div>
+                    <div className="reward-foot">
+                      {ready ? (
+                        <button
+                          className="primary-btn get-btn"
+                          onClick={() => {
+                            if (!confirm(`「${r.name}」を受け取って、${yen(r.price)} 使いますか？`)) return
+                            const id = addEntry(r.name, -r.price, {})
+                            // 受け取ったごほうびは「ほしいもの」から「手に入れたごほうび」へ
+                            setRewards((prev) => prev.filter((x) => x.id !== r.id))
+                            setGot({ id, name: r.name, price: r.price })
+                          }}
+                        >
+                          🎁 ごほうびを受け取る
+                        </button>
+                      ) : (
+                        <span className="muted small">
+                          あと {yen(r.price - balance)}（{Math.floor((Math.max(balance, 0) / r.price) * 100)}%）
+                        </span>
+                      )}
+                      <button
+                        className="link-btn small delete-link"
+                        onClick={() =>
+                          confirm(`「${r.name}」をリストから消しますか？`) && setRewards((prev) => prev.filter((x) => x.id !== r.id))
+                        }
+                      >
+                        削除
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+            <form
+              className="reward-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const p = Number(price.replace(/[^\d]/g, ''))
+                if (!name.trim() || !p) return
+                setRewards((prev) => [...prev, { id: crypto.randomUUID(), name: name.trim(), price: p }])
+                setName('')
+                setPrice('')
+              }}
+            >
+              <input placeholder="例：カフェでケーキ" value={name} onChange={(e) => setName(e.target.value)} aria-label="ごほうびの名前" />
+              <input placeholder="1000" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} aria-label="金額" />
+              <span>円</span>
+              <button className="sub-btn" type="submit" disabled={!name.trim() || !Number(price.replace(/[^\d]/g, ''))}>
+                追加
+              </button>
+            </form>
+
+            {shelf.length > 0 && (
+              <>
+                <h3 className="section-title">🏆 手に入れたごほうび</h3>
+                <ul className="shelf">
+                  {shelf.map((e) => (
+                    <li key={e.id}>
+                      <div className="reward-head">
+                        <strong>🎁 {e.label}</strong>
+                        <span className="muted small">{md(e.at)}</span>
+                      </div>
+                      <div className="shelf-meta">
+                        <span className="stars">
+                          {e.reward?.stars ? '★'.repeat(e.reward.stars) + '☆'.repeat(5 - e.reward.stars) : ''}
+                        </span>
+                        <span className="muted small">{yen(-e.amount)}</span>
+                      </div>
+                      {e.reward?.comment && <p className="shelf-comment">「{e.reward.comment}」</p>}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+
+          </>
+        )}
+        {tab === 'history' && (
           <>
-            <h3 className="section-title">🏆 手に入れたごほうび</h3>
-            <ul className="shelf">
-              {shelf.map((e) => (
-                <li key={e.id}>
-                  <div className="reward-head">
-                    <strong>🎁 {e.label}</strong>
-                    <span className="muted small">{md(e.at)}</span>
+            <h3 className="section-title">お金の出入り</h3>
+            <ul className="history">
+              {(showAll ? history : history.slice(0, HISTORY)).map((h) => (
+                <li key={h.key}>
+                  <div className="history-row">
+                    <span className="muted small">{md(h.at)}</span>
+                    <span>{h.label}</span>
+                    <strong className={h.amount < 0 ? 'minus' : 'plus'}>
+                      {h.amount > 0 ? '+' : '−'}
+                      {yen(Math.abs(h.amount))}
+                    </strong>
                   </div>
-                  <div className="shelf-meta">
-                    <span className="stars">
-                      {e.reward?.stars ? '★'.repeat(e.reward.stars) + '☆'.repeat(5 - e.reward.stars) : ''}
-                    </span>
-                    <span className="muted small">{yen(-e.amount)}</span>
-                  </div>
-                  {e.reward?.comment && <p className="shelf-comment">「{e.reward.comment}」</p>}
+                  {(h.sub || h.detail.length > 0) && (
+                    <p className="muted small">
+                      {[h.sub, ...h.detail.map((l) => `${l.label} +${l.amount}`)].filter(Boolean).join('・')}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
+            {!showAll && history.length > HISTORY && (
+              <button className="link-btn small more" onClick={() => setShowAll(true)}>
+                もっと見る（全 {history.length} 件）
+              </button>
+            )}
+
           </>
         )}
-
-        <h3 className="section-title">お金の出入り</h3>
-        <ul className="history">
-          {(showAll ? history : history.slice(0, HISTORY)).map((h) => (
-            <li key={h.key}>
-              <div className="history-row">
-                <span className="muted small">{md(h.at)}</span>
-                <span>{h.label}</span>
-                <strong className={h.amount < 0 ? 'minus' : 'plus'}>
-                  {h.amount > 0 ? '+' : '−'}
-                  {yen(Math.abs(h.amount))}
-                </strong>
-              </div>
-              {(h.sub || h.detail.length > 0) && (
-                <p className="muted small">
-                  {[h.sub, ...h.detail.map((l) => `${l.label} +${l.amount}`)].filter(Boolean).join('・')}
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
-        {!showAll && history.length > HISTORY && (
-          <button className="link-btn small more" onClick={() => setShowAll(true)}>
-            もっと見る（全 {history.length} 件）
-          </button>
-        )}
-
-        <SyncSettings />
+        {tab === 'settings' && <SyncSettings />}
       </section>
       {got && (
         <RewardGet
