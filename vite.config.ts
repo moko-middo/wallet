@@ -14,7 +14,7 @@ export default defineConfig({
         name: 'お財布',
         short_name: 'お財布',
         description: '英語の練習アプリでかせいだお金を、ひとつのお財布にまとめる',
-        theme_color: '#2f6f5e',
+        theme_color: '#9a6a14',
         background_color: '#f6f4ee',
         display: 'standalone',
         start_url: base,
