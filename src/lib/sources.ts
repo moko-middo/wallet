@@ -1,12 +1,14 @@
 /**
  * お金をかせぐアプリの一覧。新しいアプリを足すときは、ここに 1 行足す。
- * 各アプリは、自分の同期のファイル（<repo>/sync.json の data.<key>）に「かせいだ記録」を書いている。
+ * 各アプリは、自分の同期のファイル（<repo>/<path>（ふつうは sync.json）の data.<key>）に「かせいだ記録」を書いている。
  */
 export interface Source {
   app: string
   name: string
   icon: string
   repo: string
+  /** 同期のファイル（なければ sync.json） */
+  path?: string
   key: string
   url: string
 }
@@ -27,6 +29,15 @@ export const SOURCES: Source[] = [
     repo: 'speaking-data',
     key: 'speaking.earnings',
     url: 'https://moko-middo.github.io/speaking/',
+  },
+  {
+    app: 'listening',
+    name: '聞き取りドリル',
+    icon: '👂',
+    repo: 'eisakubun-data',
+    path: 'listening.json',
+    key: 'listening.earnings',
+    url: 'https://moko-middo.github.io/listening/',
   },
 ]
 

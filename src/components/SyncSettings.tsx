@@ -16,7 +16,7 @@ export function useSyncConfig() {
 const time = (iso: string) =>
   new Date(iso).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
-const repos = [WALLET_REPO, ...SOURCES.map((s) => s.repo)]
+const repos = [...new Set([WALLET_REPO, ...SOURCES.map((s) => s.repo)])]
 
 export function SyncSettings() {
   const config = useSyncConfig()

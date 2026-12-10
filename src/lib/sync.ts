@@ -1,7 +1,7 @@
 /**
  * GitHub とのやりとり。
  *
- * - 読むだけ：各アプリの同期のファイル（eisakubun-data・speaking-data の sync.json）から、かせいだ記録を読む
+ * - 読むだけ：各アプリの同期のファイル（eisakubun-data の sync.json・listening.json、speaking-data の sync.json）から、かせいだ記録を読む
  * - 読み書き：このお財布の記録（wallet-data の sync.json）。使ったお金・ごほうびのリスト・PROGOS の結果
  *   合わせ方は英作文ドリルと同じ 3 方向マージ（両方で増えたものは両方残し、どちらかで消したものは消す）
  * - 最初の 1 回だけ、英作文ドリルにあったお財布の記録（sakubun.wallet・sakubun.rewards・sakubun.progos）を引っ越す
@@ -106,7 +106,7 @@ function migrateFromEisakubun(data: Data, eisakubun: Data | undefined): Data {
 
 // ── GitHub とのやりとり ──────────────────────────
 
-const fileUrl = (repo: string) => `https://api.github.com/repos/${OWNER}/${repo}/contents/sync.json`
+const fileUrl = (repo: string, path = 'sync.json') => `https://api.github.com/repos/${OWNER}/${repo}/contents/${path}`
 const headers = (token: string) => ({
   Authorization: `Bearer ${token}`,
   Accept: 'application/vnd.github+json',
@@ -131,8 +131,8 @@ function explain(status: number, repo: string) {
   return `GitHub との通信に失敗しました（${status}）`
 }
 
-async function readFile(token: string, repo: string): Promise<{ data: Data; sha?: string }> {
-  const res = await fetch(fileUrl(repo), { headers: headers(token), cache: 'no-store' })
+async function readFile(token: string, repo: string, path?: string): Promise<{ data: Data; sha?: string }> {
+  const res = await fetch(fileUrl(repo, path), { headers: headers(token), cache: 'no-store' })
   if (res.status === 404) {
     // ファイルがまだない（はじめての同期）か、リポジトリが見えないかを区別する
     const r = await fetch(`https://api.github.com/repos/${OWNER}/${repo}`, { headers: headers(token) })
@@ -187,7 +187,7 @@ export function syncNow(): Promise<void> {
       let changed = false
       for (const s of SOURCES) {
         try {
-          const { data } = await readFile(config.token, s.repo)
+          const { data } = await readFile(config.token, s.repo, s.path)
           if (s.app === 'eisakubun') eisakubunData = data
           const earned = Array.isArray(data[s.key]) ? data[s.key] : []
           const prev = localStorage.getItem(earnedKey(s.app))
