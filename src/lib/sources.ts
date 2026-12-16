@@ -39,6 +39,15 @@ export const SOURCES: Source[] = [
     key: 'listening.earnings',
     url: 'https://moko-middo.github.io/listening/',
   },
+  {
+    app: 'conversation',
+    name: '英会話ドリル',
+    icon: '💬',
+    repo: 'speaking-data',
+    path: 'conversation.json',
+    key: 'conversation.earnings',
+    url: 'https://moko-middo.github.io/conversation/',
+  },
 ]
 
 export const OWNER = 'moko-middo'
