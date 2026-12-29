@@ -9,6 +9,8 @@ export interface Earning {
   label: string
   amount: number
   detail: Line[]
+  /** 声に出して話した日（YYYY-MM-DD）。英会話とスピーキングだけ */
+  spoke?: string[]
 }
 
 /** お財布で使ったお金・もらったボーナス（PROGOS の結果など） */
