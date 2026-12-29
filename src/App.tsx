@@ -6,6 +6,7 @@ import { earnedKey, ENTRIES, PROGOS, REWARDS, syncNow } from './lib/sync'
 import {
   LEVELS, PROGOS_PRICE, progosBonus, yen, type Earning, type Entry, type Level, type Progos, type Reward,
 } from './lib/types'
+import { weekBonuses } from './lib/week'
 import { useStored } from './lib/useStored'
 
 const md = (iso: string) => {
@@ -63,7 +64,9 @@ export default function App() {
     }
   }, [])
 
-  const earnedTotal = earned.reduce((s, e) => s + e.list.reduce((t, x) => t + x.amount, 0), 0)
+  const weekly = weekBonuses(earned.map((e) => e.list))
+  const weeklyTotal = weekly.reduce((s, e) => s + e.amount, 0)
+  const earnedTotal = earned.reduce((s, e) => s + e.list.reduce((t, x) => t + x.amount, 0), 0) + weeklyTotal
   const bonus = entries.filter((e) => e.amount > 0).reduce((s, e) => s + e.amount, 0)
   const spent = entries.filter((e) => e.amount < 0).reduce((s, e) => s - e.amount, 0)
   const balance = earnedTotal + bonus - spent
@@ -94,6 +97,7 @@ export default function App() {
             }
           })
         }),
+        ...weekly.map((e) => ({ key: e.id, at: e.at, label: e.label, sub: '', detail: [], amount: e.amount })),
         ...entries.map((e) => ({
           key: e.id, at: e.at, label: e.reward ? `🎁 ${e.label}` : e.label, sub: '', detail: [], amount: e.amount,
         })),
@@ -159,6 +163,12 @@ export default function App() {
                   <strong>{yen(list.reduce((t, x) => t + x.amount, 0))}</strong>
                 </li>
               ))}
+              {weeklyTotal > 0 && (
+                <li>
+                  <span>🗣 週に3日話したボーナス</span>
+                  <strong>{yen(weeklyTotal)}</strong>
+                </li>
+              )}
               {bonus > 0 && (
                 <li>
                   <span>🎯 PROGOS のボーナス</span>
