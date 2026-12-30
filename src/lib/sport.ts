@@ -1,5 +1,5 @@
 /**
- * 運動の財布。おうちトレは同じ住所（moko-middo.github.io）なので、この端末の記録（ouchi-tore:v1）を直接読む。
+ * 健康の財布の、運動の分。おうちトレは同じ住所（moko-middo.github.io）なので、この端末の記録（ouchi-tore:v1）を直接読む。
  * かせいだ分は wallet.sport に写して同期する（別の端末でも見られて、端末の記録が消えても減らないように）。
  */
 import type { Earning } from './types'
@@ -54,20 +54,23 @@ export function applyOuchiTore(list: Earning[]): Earning[] {
 }
 
 /** 月〜日の 7 日ともやった週のボーナス（記録から毎回計算する） */
-export function fullWeekBonuses(list: Earning[]): Earning[] {
+export function fullWeekBonuses(
+  list: Earning[],
+  { prefix = 'sport', label = '🏅 7日ぜんぶ運動した', amount = FULL_WEEK_BONUS } = {},
+): Earning[] {
   const weeks = new Map<string, string[]>()
   for (const e of list) {
-    const day = e.id.slice('sport:'.length)
+    const day = e.id.slice(e.id.indexOf(':') + 1)
     const w = mondayOf(day)
     weeks.set(w, [...(weeks.get(w) ?? []), day])
   }
   return [...weeks.entries()]
     .filter(([, days]) => days.length >= 7)
     .map(([week, days]) => ({
-      id: `sportweek:${week}`,
+      id: `${prefix}week:${week}`,
       at: new Date(`${days.sort()[6]}T23:59:59`).toISOString(),
-      label: '🏅 7日ぜんぶ運動した',
-      amount: FULL_WEEK_BONUS,
+      label,
+      amount,
       detail: [],
     }))
 }

@@ -11,6 +11,7 @@
  */
 import { OWNER, SOURCES, WALLET_REPO } from './sources'
 import { applyOuchiTore, SPORT } from './sport'
+import { applyMeals, MEAL, readMealDays } from './meal'
 import type { Earning } from './types'
 
 const CONFIG_KEY = 'wallet.sync'
@@ -21,7 +22,9 @@ export const PROGOS = 'wallet.progos'
 const MIGRATED = 'wallet.migrated'
 const LISTS = [ENTRIES, REWARDS]
 const VALUES = [PROGOS, MIGRATED]
-const KEYS = [...LISTS, ...VALUES, SPORT]
+/** 健康の財布の、かせいだ記録 */
+const HEALTH = [SPORT, MEAL]
+const KEYS = [...LISTS, ...VALUES, ...HEALTH]
 /** 各アプリのかせいだ記録の写し（電波がないときも見られるように） */
 export const earnedKey = (app: string) => `wallet.earned.${app}`
 
@@ -84,10 +87,12 @@ export function merge(local: Data, remote: Data, base: Data): Data {
     const changedHere = base[key] !== undefined && !same(local[key], base[key])
     out[key] = changedHere || remote[key] === undefined ? local[key] : remote[key]
   }
-  // 運動の分は GitHub の値を優先して合わせる（おうちトレの記録がある端末が、このあと上書きする）
-  const sport = new Map<string, Item>()
-  for (const x of [...arr(local[SPORT]), ...arr(remote[SPORT])]) sport.set(String(x.id), x)
-  if (sport.size) out[SPORT] = [...sport.values()]
+  // 健康の分は GitHub の値を優先して合わせる（もとの記録がある端末が、このあと上書きする）
+  for (const key of HEALTH) {
+    const m = new Map<string, Item>()
+    for (const x of [...arr(local[key]), ...arr(remote[key])]) m.set(String(x.id), x)
+    if (m.size) out[key] = [...m.values()]
+  }
   for (const key of KEYS) if (out[key] === undefined) delete out[key]
   return out
 }
@@ -176,13 +181,19 @@ export const STORAGE_SYNCED = 'wallet-storage-synced'
 /** 同期の状態が変わったときのイベント */
 export const SYNC_CHANGED = 'wallet-sync-changed'
 
-/** おうちトレの記録を手元の運動の財布に反映する（電波がなくても動く） */
-export function refreshSport() {
-  const prev = localStorage.getItem(SPORT) ?? '[]'
-  const next = JSON.stringify(applyOuchiTore(JSON.parse(prev)))
-  if (prev === next) return
-  localStorage.setItem(SPORT, next)
-  window.dispatchEvent(new Event(STORAGE_SYNCED))
+/** おうちトレと食べたものの記録を、手元の健康の財布に反映する（電波がなくても動く） */
+export async function refreshHealth() {
+  const meals = await readMealDays()
+  const apply = (key: string, fn: (list: Earning[]) => Earning[]) => {
+    const prev = localStorage.getItem(key) ?? '[]'
+    const next = JSON.stringify(fn(JSON.parse(prev)))
+    if (prev === next) return false
+    localStorage.setItem(key, next)
+    return true
+  }
+  const a = apply(SPORT, applyOuchiTore)
+  const b = apply(MEAL, (list) => applyMeals(list, meals))
+  if (a || b) window.dispatchEvent(new Event(STORAGE_SYNCED))
 }
 
 let running: Promise<void> | null = null
@@ -193,7 +204,7 @@ let running: Promise<void> | null = null
  */
 export function syncNow(): Promise<void> {
   running ??= (async () => {
-    refreshSport()
+    await refreshHealth()
     const config = loadConfig()
     if (!config) return
     const sourceErrors: Record<string, string> = {}
@@ -225,6 +236,8 @@ export function syncNow(): Promise<void> {
         const merged = migrateFromEisakubun(merge(local, remote.data, base), eisakubunData)
         const sport = applyOuchiTore((merged[SPORT] ?? []) as Earning[])
         if (sport.length) merged[SPORT] = sport
+        const meal = applyMeals((merged[MEAL] ?? []) as Earning[], await readMealDays())
+        if (meal.length || merged[MEAL]) merged[MEAL] = meal
         if (!same(merged, local)) {
           for (const [k, v] of Object.entries(merged)) localStorage.setItem(k, JSON.stringify(v))
           changed = true

@@ -9,6 +9,7 @@ import {
 import { weekBonuses } from './lib/week'
 import { useStored } from './lib/useStored'
 import { fullWeekBonuses, SPORT, SPORT_IDEAS, STRETCH_YEN, TRAINING_YEN, FULL_WEEK_BONUS } from './lib/sport'
+import { MEAL, SUBMIT_YEN, FULL_WEEK_SUBMIT_BONUS } from './lib/meal'
 
 const md = (iso: string) => {
   const d = new Date(iso)
@@ -50,6 +51,7 @@ export default function App() {
   const earned = SOURCES.map((s) => ({ source: s, list: useStored<Earning[]>(earnedKey(s.app), [], false)[0] }))
 
   const [sportDays] = useStored<Earning[]>(SPORT, [], false)
+  const [mealDays] = useStored<Earning[]>(MEAL, [], false)
   const [purse, setPurse] = useState<'english' | 'sport'>('english')
 
   // 開いたとき・電波が戻ったとき・アプリを離れたときに同期する
@@ -76,9 +78,17 @@ export default function App() {
   const spent = english.filter((e) => e.amount < 0).reduce((s, e) => s - e.amount, 0)
   const balance = earnedTotal + bonus - spent
 
-  // 運動の財布（英語とは残高を分ける）
-  const sportAll = [...sportDays, ...fullWeekBonuses(sportDays)]
-  const sportEarned = sportAll.reduce((s, e) => s + e.amount, 0)
+  // 健康の財布（英語とは残高を分ける）
+  const sum = (xs: Earning[]) => xs.reduce((s, e) => s + e.amount, 0)
+  const exercise = [...sportDays, ...fullWeekBonuses(sportDays)]
+  const meals = [
+    ...mealDays,
+    ...fullWeekBonuses(mealDays, { prefix: 'meal', label: '🏅 7日ぜんぶ提出した', amount: FULL_WEEK_SUBMIT_BONUS }),
+  ]
+  const sportAll = [...exercise, ...meals]
+  const sportEarned = sum(sportAll)
+  // 健康をがんばった日数（運動か提出をした日）
+  const healthDays = new Set([...sportDays, ...mealDays].map((e) => e.id.slice(e.id.indexOf(':') + 1))).size
   const sportSpent = entries.filter((e) => e.purse === 'sport').reduce((s, e) => s - e.amount, 0)
   const sportBalance = sportEarned - sportSpent
   const wallet = purse === 'sport' ? sportBalance : balance
@@ -112,7 +122,9 @@ export default function App() {
           })
         }),
         ...sportAll.map((e) => ({
-          key: e.id, at: e.at, label: e.id.startsWith('sportweek:') ? e.label : `💪 ${e.label}`, sub: '', detail: [], amount: e.amount,
+          key: e.id, at: e.at,
+          label: e.id.startsWith('sport:') ? `💪 ${e.label}` : e.id.startsWith('meal:') ? `🍚 ${e.label}` : e.label,
+          sub: '', detail: [], amount: e.amount,
         })),
         ...weekly.map((e) => ({ key: e.id, at: e.at, label: e.label, sub: '', detail: [], amount: e.amount })),
         ...entries.map((e) => ({
@@ -120,7 +132,7 @@ export default function App() {
         })),
       ].sort((a, b) => b.at.localeCompare(a.at)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [entries, sportDays, ...earned.map((e) => e.list)],
+    [entries, sportDays, mealDays, ...earned.map((e) => e.list)],
   )
   // がんばった日数（どれかのアプリでかせいだ日）
   const effortDays = new Set(earned.flatMap((e) => e.list.map((x) => localDay(x.at)))).size
@@ -195,8 +207,8 @@ export default function App() {
             </ul>
 
             <div className="balance-card">
-              <span className="muted small">運動の財布</span>
-              <strong>💪 {yen(sportBalance)}</strong>
+              <span className="muted small">健康の財布</span>
+              <strong>🌿 {yen(sportBalance)}</strong>
               <span className="muted small">
                 これまでにかせいだ {yen(sportEarned)}・使った {yen(sportSpent)}
               </span>
@@ -204,11 +216,16 @@ export default function App() {
             <ul className="source-list">
               <li>
                 <a href="https://moko-middo.github.io/ouchi-tore/">🌙 おうちトレ（{sportDays.length}日）</a>
-                <strong>{yen(sportEarned)}</strong>
+                <strong>{yen(sum(exercise))}</strong>
+              </li>
+              <li>
+                <a href="https://moko-middo.github.io/meal-log/">🍚 食べたもの（提出 {mealDays.length}日）</a>
+                <strong>{yen(sum(meals))}</strong>
               </li>
             </ul>
             <p className="muted small">
-              ストレッチだけの日 {STRETCH_YEN}円・筋トレや腹筋をした日 {TRAINING_YEN}円・月〜日の7日ぜんぶで +{FULL_WEEK_BONUS}円
+              ストレッチだけの日 {STRETCH_YEN}円・筋トレや腹筋をした日 {TRAINING_YEN}円・食事の提出 {SUBMIT_YEN}円。
+              月〜日の7日ぜんぶで、運動は +{FULL_WEEK_BONUS}円・提出は +{FULL_WEEK_SUBMIT_BONUS}円
             </p>
           </>
         )}
@@ -219,7 +236,7 @@ export default function App() {
                 英語 {yen(balance)}
               </button>
               <button className={purse === 'sport' ? 'active' : ''} onClick={() => setPurse('sport')}>
-                運動 {yen(sportBalance)}
+                健康 {yen(sportBalance)}
               </button>
             </nav>
             {purse === 'english' && (
@@ -428,8 +445,8 @@ export default function App() {
         <RewardGet
           name={got.name}
           price={got.price}
-          days={got.sport ? sportDays.length : effortDays}
-          what={got.sport ? '運動' : '英語'}
+          days={got.sport ? healthDays : effortDays}
+          what={got.sport ? '健康づくり' : '英語'}
           onClose={(stars, comment) => {
             setEntries((prev) => prev.map((e) => (e.id === got.id ? { ...e, reward: { stars, comment } } : e)))
             setGot(null)
