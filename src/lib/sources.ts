@@ -24,7 +24,7 @@ export const SOURCES: Source[] = [
   },
   {
     app: 'speaking',
-    name: 'スピーキング練習',
+    name: '英独話ドリル',
     icon: '🎤',
     repo: 'speaking-data',
     key: 'speaking.earnings',
@@ -32,7 +32,7 @@ export const SOURCES: Source[] = [
   },
   {
     app: 'listening',
-    name: '聞き取りドリル',
+    name: '英聴解ドリル',
     icon: '👂',
     repo: 'eisakubun-data',
     path: 'listening.json',

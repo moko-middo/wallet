@@ -2,7 +2,7 @@ import type { Earning } from './types'
 
 /**
  * 週（月〜日）に3日、声に出して話したらボーナス。
- * 話した日は、英会話ドリルとスピーキング練習の「かせいだ記録」の spoke（YYYY-MM-DD）を合わせて数える。
+ * 話した日は、英会話ドリルと英独話ドリルの「かせいだ記録」の spoke（YYYY-MM-DD）を合わせて数える。
  * 記録からいつも計算し直すので、保存はしない。
  */
 export const WEEK_DAYS = 3
