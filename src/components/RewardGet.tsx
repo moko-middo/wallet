@@ -9,6 +9,8 @@ export function RewardGet(props: {
   price: number
   /** がんばった日数（どれかのアプリでかせいだ日） */
   days: number
+  /** 何をがんばったか */
+  what: string
   onClose: (stars: number, comment: string) => void
 }) {
   const [stars, setStars] = useState(5)
@@ -36,7 +38,7 @@ export function RewardGet(props: {
         <p className="get-title">ごほうびゲット！</p>
         <p className="get-name">{props.name}</p>
         <p className="get-effort">
-          {yen(props.price)} は、これまでの <strong>{props.days}日間</strong>、英語をがんばった成果です。
+          {yen(props.price)} は、これまでの <strong>{props.days}日間</strong>、{props.what}をがんばった成果です。
           <br />
           思いきり楽しんでください！
         </p>

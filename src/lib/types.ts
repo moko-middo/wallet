@@ -22,12 +22,15 @@ export interface Entry {
   amount: number
   /** 自分へのごほうびを受け取ったときの満足度（★1〜5）とひとこと */
   reward?: { stars?: number; comment?: string }
+  /** どの財布か（なければ英語） */
+  purse?: 'sport'
 }
 
 export interface Reward {
   id: string
   name: string
   price: number
+  purse?: 'sport'
 }
 
 export const LEVELS = ['Pre-A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const

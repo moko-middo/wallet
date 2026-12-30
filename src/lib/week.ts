@@ -9,7 +9,7 @@ export const WEEK_DAYS = 3
 export const WEEK_BONUS = 1000
 
 const pad = (n: number) => String(n).padStart(2, '0')
-function mondayOf(date: string) {
+export function mondayOf(date: string) {
   const d = new Date(`${date}T12:00:00`)
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`

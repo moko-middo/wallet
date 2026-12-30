@@ -8,6 +8,7 @@ import {
 } from './lib/types'
 import { weekBonuses } from './lib/week'
 import { useStored } from './lib/useStored'
+import { fullWeekBonuses, SPORT, SPORT_IDEAS, STRETCH_YEN, TRAINING_YEN, FULL_WEEK_BONUS } from './lib/sport'
 
 const md = (iso: string) => {
   const d = new Date(iso)
@@ -48,6 +49,9 @@ export default function App() {
   // 各アプリのかせいだ記録（同期で読みこんだ写し）
   const earned = SOURCES.map((s) => ({ source: s, list: useStored<Earning[]>(earnedKey(s.app), [], false)[0] }))
 
+  const [sportDays] = useStored<Earning[]>(SPORT, [], false)
+  const [purse, setPurse] = useState<'english' | 'sport'>('english')
+
   // 開いたとき・電波が戻ったとき・アプリを離れたときに同期する
   useEffect(() => {
     void syncNow()
@@ -67,16 +71,26 @@ export default function App() {
   const weekly = weekBonuses(earned.map((e) => e.list))
   const weeklyTotal = weekly.reduce((s, e) => s + e.amount, 0)
   const earnedTotal = earned.reduce((s, e) => s + e.list.reduce((t, x) => t + x.amount, 0), 0) + weeklyTotal
-  const bonus = entries.filter((e) => e.amount > 0).reduce((s, e) => s + e.amount, 0)
-  const spent = entries.filter((e) => e.amount < 0).reduce((s, e) => s - e.amount, 0)
+  const english = entries.filter((e) => e.purse !== 'sport')
+  const bonus = english.filter((e) => e.amount > 0).reduce((s, e) => s + e.amount, 0)
+  const spent = english.filter((e) => e.amount < 0).reduce((s, e) => s - e.amount, 0)
   const balance = earnedTotal + bonus - spent
+
+  // 運動の財布（英語とは残高を分ける）
+  const sportAll = [...sportDays, ...fullWeekBonuses(sportDays)]
+  const sportEarned = sportAll.reduce((s, e) => s + e.amount, 0)
+  const sportSpent = entries.filter((e) => e.purse === 'sport').reduce((s, e) => s - e.amount, 0)
+  const sportBalance = sportEarned - sportSpent
+  const wallet = purse === 'sport' ? sportBalance : balance
+  const purseTag = purse === 'sport' ? { purse: 'sport' as const } : {}
+  const inPurse = (x: { purse?: 'sport' }) => (x.purse === 'sport') === (purse === 'sport')
 
   const [name, setName] = useState('')
   const [price, setPrice] = useState('')
   const [result, setResult] = useState<Level>(progos.last)
   const [showAll, setShowAll] = useState(false)
-  const [got, setGot] = useState<{ id: string; name: string; price: number } | null>(null)
-  const shelf = entries.filter((e) => e.reward).sort((a, b) => b.at.localeCompare(a.at))
+  const [got, setGot] = useState<{ id: string; name: string; price: number; sport: boolean } | null>(null)
+  const shelf = entries.filter((e) => e.reward && inPurse(e)).sort((a, b) => b.at.localeCompare(a.at))
 
   const history = useMemo(
     () =>
@@ -97,20 +111,23 @@ export default function App() {
             }
           })
         }),
+        ...sportAll.map((e) => ({
+          key: e.id, at: e.at, label: e.id.startsWith('sportweek:') ? e.label : `💪 ${e.label}`, sub: '', detail: [], amount: e.amount,
+        })),
         ...weekly.map((e) => ({ key: e.id, at: e.at, label: e.label, sub: '', detail: [], amount: e.amount })),
         ...entries.map((e) => ({
           key: e.id, at: e.at, label: e.reward ? `🎁 ${e.label}` : e.label, sub: '', detail: [], amount: e.amount,
         })),
       ].sort((a, b) => b.at.localeCompare(a.at)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [entries, ...earned.map((e) => e.list)],
+    [entries, sportDays, ...earned.map((e) => e.list)],
   )
   // がんばった日数（どれかのアプリでかせいだ日）
   const effortDays = new Set(earned.flatMap((e) => e.list.map((x) => localDay(x.at)))).size
 
-  const addEntry = (label: string, amount: number, reward?: Entry['reward']) => {
+  const addEntry = (label: string, amount: number, reward?: Entry['reward'], tag: { purse?: 'sport' } = {}) => {
     const id = crypto.randomUUID()
-    setEntries((prev) => [...prev, { id, at: new Date().toISOString(), label, amount, ...(reward ? { reward } : {}) }])
+    setEntries((prev) => [...prev, { id, at: new Date().toISOString(), label, amount, ...(reward ? { reward } : {}), ...tag }])
     return id
   }
 
@@ -147,7 +164,7 @@ export default function App() {
         {tab === 'home' && (
           <>
             <div className="balance-card">
-              <span className="muted small">いまの残高</span>
+              <span className="muted small">英語の財布</span>
               <strong>💰 {yen(balance)}</strong>
               <span className="muted small">
                 これまでにかせいだ {yen(earnedTotal + bonus)}・使った {yen(spent)}
@@ -177,10 +194,35 @@ export default function App() {
               )}
             </ul>
 
+            <div className="balance-card">
+              <span className="muted small">運動の財布</span>
+              <strong>💪 {yen(sportBalance)}</strong>
+              <span className="muted small">
+                これまでにかせいだ {yen(sportEarned)}・使った {yen(sportSpent)}
+              </span>
+            </div>
+            <ul className="source-list">
+              <li>
+                <a href="https://moko-middo.github.io/ouchi-tore/">🌙 おうちトレ（{sportDays.length}日）</a>
+                <strong>{yen(sportEarned)}</strong>
+              </li>
+            </ul>
+            <p className="muted small">
+              ストレッチだけの日 {STRETCH_YEN}円・筋トレや腹筋をした日 {TRAINING_YEN}円・月〜日の7日ぜんぶで +{FULL_WEEK_BONUS}円
+            </p>
           </>
         )}
         {tab === 'rewards' && (
           <>
+            <nav className="tabs">
+              <button className={purse === 'english' ? 'active' : ''} onClick={() => setPurse('english')}>
+                英語 {yen(balance)}
+              </button>
+              <button className={purse === 'sport' ? 'active' : ''} onClick={() => setPurse('sport')}>
+                運動 {yen(sportBalance)}
+              </button>
+            </nav>
+            {purse === 'english' && (
             <div className="progos-card">
               <div className="progos-head">
                 <strong>🎯 PROGOS を受ける</strong>
@@ -239,12 +281,13 @@ export default function App() {
                 </ul>
               </details>
             </div>
+            )}
 
             <h3 className="section-title">自分へのごほうび</h3>
-            {rewards.length === 0 && <p className="muted small">貯まったら使いたいごほうびを登録しておきましょう。</p>}
+            {!rewards.some(inPurse) && <p className="muted small">貯まったら使いたいごほうびを登録しておきましょう。</p>}
             <ul className="reward-list">
-              {rewards.map((r) => {
-                const ready = balance >= r.price
+              {rewards.filter(inPurse).map((r) => {
+                const ready = wallet >= r.price
                 return (
                   <li key={r.id} className={ready ? 'ready' : ''}>
                     <div className="reward-head">
@@ -252,7 +295,7 @@ export default function App() {
                       <span>{yen(r.price)}</span>
                     </div>
                     <div className="bar">
-                      <div className="bar-fill" style={{ width: `${Math.min(100, (Math.max(balance, 0) / r.price) * 100)}%` }} />
+                      <div className="bar-fill" style={{ width: `${Math.min(100, (Math.max(wallet, 0) / r.price) * 100)}%` }} />
                     </div>
                     <div className="reward-foot">
                       {ready ? (
@@ -260,17 +303,17 @@ export default function App() {
                           className="primary-btn get-btn"
                           onClick={() => {
                             if (!confirm(`「${r.name}」を受け取って、${yen(r.price)} 使いますか？`)) return
-                            const id = addEntry(r.name, -r.price, {})
+                            const id = addEntry(r.name, -r.price, {}, purseTag)
                             // 受け取ったごほうびは「ほしいもの」から「手に入れたごほうび」へ
                             setRewards((prev) => prev.filter((x) => x.id !== r.id))
-                            setGot({ id, name: r.name, price: r.price })
+                            setGot({ id, name: r.name, price: r.price, sport: purse === 'sport' })
                           }}
                         >
                           🎁 ごほうびを受け取る
                         </button>
                       ) : (
                         <span className="muted small">
-                          あと {yen(r.price - balance)}（{Math.floor((Math.max(balance, 0) / r.price) * 100)}%）
+                          あと {yen(r.price - wallet)}（{Math.floor((Math.max(wallet, 0) / r.price) * 100)}%）
                         </span>
                       )}
                       <button
@@ -292,7 +335,7 @@ export default function App() {
                 e.preventDefault()
                 const p = Number(price.replace(/[^\d]/g, ''))
                 if (!name.trim() || !p) return
-                setRewards((prev) => [...prev, { id: crypto.randomUUID(), name: name.trim(), price: p }])
+                setRewards((prev) => [...prev, { id: crypto.randomUUID(), name: name.trim(), price: p, ...purseTag }])
                 setName('')
                 setPrice('')
               }}
@@ -304,6 +347,25 @@ export default function App() {
                 追加
               </button>
             </form>
+
+            {purse === 'sport' && (
+              <>
+                <p className="muted small">候補（押すと追加）</p>
+                <div className="ideas">
+                  {SPORT_IDEAS.filter(([n]) => !rewards.some((r) => r.name === n) && !shelf.some((e) => e.label === n)).map(
+                    ([n, p]) => (
+                      <button
+                        key={n}
+                        className="sub-btn"
+                        onClick={() => setRewards((prev) => [...prev, { id: crypto.randomUUID(), name: n, price: p, purse: 'sport' }])}
+                      >
+                        ＋{n} {yen(p)}
+                      </button>
+                    ),
+                  )}
+                </div>
+              </>
+            )}
 
             {shelf.length > 0 && (
               <>
@@ -366,7 +428,8 @@ export default function App() {
         <RewardGet
           name={got.name}
           price={got.price}
-          days={effortDays}
+          days={got.sport ? sportDays.length : effortDays}
+          what={got.sport ? '運動' : '英語'}
           onClose={(stars, comment) => {
             setEntries((prev) => prev.map((e) => (e.id === got.id ? { ...e, reward: { stars, comment } } : e)))
             setGot(null)
